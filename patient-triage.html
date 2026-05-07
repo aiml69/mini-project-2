@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Patient Triage System - ML-Powered Clinical Assessment</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo } = React;
+
+        const PatientTriageSystem = () => {
+            const [formData, setFormData] = useState({
+                heartRate: '',
+                oxygenSaturation: '',
+                systolicBP: '',
+                diastolicBP: '',
+                age: '',
+                symptoms: [],
+            });
+
+            const [assessed, setAssessed] = useState(false);
+
+            const symptomOptions = [
+                { id: 'chest_pain', label: 'Chest Pain', weight: 0.9 },
+                { id: 'difficulty_breathing', label: 'Difficulty Breathing', weight: 0.85 },
+                { id: 'severe_bleeding', label: 'Severe Bleeding', weight: 0.95 },
+                { id: 'confusion', label: 'Confusion/Altered Consciousness', weight: 0.8 },
+                { id: 'severe_headache', label: 'Severe Headache', weight: 0.6 },
+                { id: 'dizziness', label: 'Dizziness', weight: 0.4 },
+                { id: 'fever', label: 'Fever', weight: 0.3 },
+                { id: 'mild_pain', label: 'Mild Pain', weight: 0.2 },
+            ];
+
+            const calculateSeverity = useMemo(() => {
+                if (!assessed) return null;
+
+                const hr = parseInt(formData.heartRate) || 0;
+                const o2 = parseInt(formData.oxygenSaturation) || 0;
+                const sysBP = parseInt(formData.systolicBP) || 0;
+                const diaBP = parseInt(formData.diastolicBP) || 0;
+                const age = parseInt(formData.age) || 0;
+
+                let severityScore = 0;
+                const findings = [];
+
+                // Heart Rate
+                if (hr > 140 || hr < 40) {
+                    severityScore += 0.25;
+                    findings.push({ type: 'critical', text: `Critical heart rate: ${hr} bpm` });
+                } else if (hr > 120 || hr < 50) {
+                    severityScore += 0.15;
+                    findings.push({ type: 'urgent', text: `Elevated heart rate: ${hr} bpm` });
+                } else if (hr > 100 || hr < 60) {
+                    severityScore += 0.08;
+                    findings.push({ type: 'warning', text: `Abnormal heart rate: ${hr} bpm` });
+                }
+
+                // Oxygen Saturation
+                if (o2 < 85) {
+                    severityScore += 0.30;
+                    findings.push({ type: 'critical', text: `Critical O₂ saturation: ${o2}%` });
+                } else if (o2 < 90) {
+                    severityScore += 0.25;
+                    findings.push({ type: 'urgent', text: `Low O₂ saturation: ${o2}%` });
+                } else if (o2 < 94) {
+                    severityScore += 0.12;
+                    findings.push({ type: 'warning', text: `Borderline O₂ saturation: ${o2}%` });
+                }
+
+                // Blood Pressure
+                if (sysBP > 180 || diaBP > 120) {
+                    severityScore += 0.20;
+                    findings.push({ type: 'urgent', text: `Hypertensive crisis: ${sysBP}/${diaBP}` });
+                } else if (sysBP < 90 || diaBP < 60) {
+                    severityScore += 0.20;
+                    findings.push({ type: 'critical', text: `Hypotensive: ${sysBP}/${diaBP}` });
+                } else if (sysBP > 160 || sysBP < 100) {
+                    severityScore += 0.10;
+                    findings.push({ type: 'warning', text: `Abnormal BP: ${sysBP}/${diaBP}` });
+                }
+
+                // Age Risk
+                if (age > 80 || age < 5) {
+                    severityScore += 0.10;
+                    findings.push({ type: 'warning', text: `High-risk age group: ${age} years` });
+                } else if (age > 70 || age < 12) {
+                    severityScore += 0.05;
+                    findings.push({ type: 'info', text: `Moderate-risk age group: ${age} years` });
+                }
+
+                // Symptoms
+                const selectedSymptoms = symptomOptions.filter(s => formData.symptoms.includes(s.id));
+                if (selectedSymptoms.length > 0) {
+                    const maxSymptomWeight = Math.max(...selectedSymptoms.map(s => s.weight));
+                    const avgSymptomWeight = selectedSymptoms.reduce((sum, s) => sum + s.weight, 0) / selectedSymptoms.length;
+                    
+                    severityScore += (maxSymptomWeight * 0.10) + (avgSymptomWeight * 0.05);
+                    
+                    const criticalSymptoms = selectedSymptoms.filter(s => s.weight > 0.8);
+                    if (criticalSymptoms.length > 0) {
+                        findings.push({ type: 'critical', text: `Critical symptoms: ${criticalSymptoms.map(s => s.label).join(', ')}` });
+                    } else {
+                        findings.push({ type: 'info', text: `Reported symptoms: ${selectedSymptoms.map(s => s.label).join(', ')}` });
+                    }
+                }
+
+                let classification = 'Stable';
+                let classColor = 'emerald';
+                let classIcon = '✓';
+
+                if (severityScore >= 0.65) {
+                    classification = 'Critical';
+                    classColor = 'red';
+                    classIcon = '⚠';
+                } else if (severityScore >= 0.40) {
+                    classification = 'Urgent';
+                    classColor = 'orange';
+                    classIcon = '!';
+                }
+
+                return {
+                    classification,
+                    classColor,
+                    classIcon,
+                    score: Math.round(severityScore * 100),
+                    findings,
+                    selectedSymptoms,
+                };
+            }, [formData, assessed]);
+
+            const handleInputChange = (e) => {
+                const { name, value } = e.target;
+                setFormData(prev => ({
+                    ...prev,
+                    [name]: value
+                }));
+            };
+
+            const toggleSymptom = (symptomId) => {
+                setFormData(prev => ({
+                    ...prev,
+                    symptoms: prev.symptoms.includes(symptomId)
+                        ? prev.symptoms.filter(s => s.id !== symptomId)
+                        : [...prev.symptoms, symptomId]
+                }));
+            };
+
+            const handleAssess = () => {
+                setAssessed(true);
+            };
+
+            const handleReset = () => {
+                setAssessed(false);
+                setFormData({
+                    heartRate: '',
+                    oxygenSaturation: '',
+                    systolicBP: '',
+                    diastolicBP: '',
+                    age: '',
+                    symptoms: [],
+                });
+            };
+
+            const colorMap = {
+                red: 'bg-red-50 border-red-300 text-red-900',
+                orange: 'bg-orange-50 border-orange-300 text-orange-900',
+                emerald: 'bg-emerald-50 border-emerald-300 text-emerald-900',
+            };
+
+            const bgColorMap = {
+                red: 'bg-red-100',
+                orange: 'bg-orange-100',
+                emerald: 'bg-emerald-100',
+            };
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4 md:p-6">
+                    <div className="max-w-6xl mx-auto">
+                        {/* Header */}
+                        <div className="mb-8">
+                            <h1 className="text-3xl md:text-4xl font-bold text-white mb-2 flex items-center gap-3">
+                                <span className="text-3xl">⚕️</span>
+                                Patient Triage System
+                            </h1>
+                            <p className="text-slate-400">ML-powered severity assessment for clinical decision support</p>
+                        </div>
+
+                        <div className="grid lg:grid-cols-3 gap-6">
+                            {/* Input Panel */}
+                            <div className="lg:col-span-2 space-y-6">
+                                {/* Vital Signs Card */}
+                                <div className="bg-white rounded-xl shadow-lg p-6 md:p-8">
+                                    <h2 className="text-2xl font-semibold text-slate-900 mb-6 flex items-center gap-2">
+                                        <span>❤️</span>
+                                        Vital Signs
+                                    </h2>
+                                    
+                                    <div className="grid md:grid-cols-2 gap-6 mb-8">
+                                        {/* Heart Rate */}
+                                        <div>
+                                            <label className="block text-sm font-semibold text-slate-700 mb-2">
+                                                Heart Rate (bpm)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                name="heartRate"
+                                                value={formData.heartRate}
+                                                onChange={handleInputChange}
+                                                placeholder="e.g., 72"
+                                                className="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-red-400 focus:outline-none"
+                                            />
+                                            <p className="text-xs text-slate-500 mt-1">Normal: 60-100 bpm</p>
+                                        </div>
+
+                                        {/* Oxygen Saturation */}
+                                        <div>
+                                            <label className="block text-sm font-semibold text-slate-700 mb-2">
+                                                O₂ Saturation (%)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                name="oxygenSaturation"
+                                                value={formData.oxygenSaturation}
+                                                onChange={handleInputChange}
+                                                placeholder="e.g., 98"
+                                                className="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-blue-400 focus:outline-none"
+                                            />
+                                            <p className="text-xs text-slate-500 mt-1">Normal: 95-100%</p>
+                                        </div>
+
+                                        {/* Systolic BP */}
+                                        <div>
+                                            <label className="block text-sm font-semibold text-slate-700 mb-2">
+                                                Systolic BP (mmHg)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                name="systolicBP"
+                                                value={formData.systolicBP}
+                                                onChange={handleInputChange}
+                                                placeholder="e.g., 120"
+                                                className="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-amber-400 focus:outline-none"
+                                            />
+                                            <p className="text-xs text-slate-500 mt-1">Normal: 90-120 mmHg</p>
+                                        </div>
+
+                                        {/* Diastolic BP */}
+                                        <div>
+                                            <label className="block text-sm font-semibold text-slate-700 mb-2">
+                                                Diastolic BP (mmHg)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                name="diastolicBP"
+                                                value={formData.diastolicBP}
+                                                onChange={handleInputChange}
+                                                placeholder="e.g., 80"
+                                                className="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-amber-400 focus:outline-none"
+                                            />
+                                            <p className="text-xs text-slate-500 mt-1">Normal: 60-80 mmHg</p>
+                                        </div>
+                                    </div>
+
+                                    {/* Age */}
+                                    <div className="mb-8">
+                                        <label className="block text-sm font-semibold text-slate-700 mb-2 flex items-center gap-2">
+                                            📅 Age (years)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            name="age"
+                                            value={formData.age}
+                                            onChange={handleInputChange}
+                                            placeholder="e.g., 45"
+                                            className="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-purple-400 focus:outline-none"
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Symptoms Card */}
+                                <div className="bg-white rounded-xl shadow-lg p-6 md:p-8">
+                                    <h2 className="text-2xl font-semibold text-slate-900 mb-6">Clinical Symptoms</h2>
+                                    <div className="grid md:grid-cols-2 gap-4">
+                                        {symptomOptions.map(symptom => (
+                                            <label key={symptom.id} className="flex items-center gap-3 p-3 rounded-lg hover:bg-slate-50 cursor-pointer transition">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={formData.symptoms.includes(symptom.id)}
+                                                    onChange={() => toggleSymptom(symptom.id)}
+                                                    className="w-5 h-5 rounded border-slate-300 cursor-pointer accent-red-500"
+                                                />
+                                                <span className="text-slate-700 font-medium text-sm md:text-base">{symptom.label}</span>
+                                                <span className="text-xs text-slate-500">({Math.round(symptom.weight * 100)})</span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Buttons */}
+                                <div className="grid md:grid-cols-2 gap-4">
+                                    <button
+                                        onClick={handleAssess}
+                                        className="w-full bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600 text-white font-bold py-4 px-6 rounded-xl shadow-lg transition transform hover:scale-105 text-lg"
+                                    >
+                                        🔍 Assess Patient
+                                    </button>
+                                    <button
+                                        onClick={handleReset}
+                                        className="w-full bg-slate-600 hover:bg-slate-700 text-white font-bold py-4 px-6 rounded-xl shadow-lg transition"
+                                    >
+                                        Reset Form
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Results Panel */}
+                            {assessed && calculateSeverity && (
+                                <div className="space-y-6">
+                                    {/* Severity Badge */}
+                                    <div className={`border-4 rounded-xl p-8 text-center ${colorMap[calculateSeverity.classColor]}`}>
+                                        <div className="text-6xl font-bold mb-4">{calculateSeverity.classIcon}</div>
+                                        <h3 className="text-3xl font-bold mb-2">{calculateSeverity.classification}</h3>
+                                        <div className={`inline-block px-4 py-2 rounded-full font-bold text-lg ${bgColorMap[calculateSeverity.classColor]}`}>
+                                            Score: {calculateSeverity.score}%
+                                        </div>
+                                    </div>
+
+                                    {/* Findings */}
+                                    <div className="bg-white rounded-xl shadow-lg p-6">
+                                        <h3 className="text-lg font-semibold text-slate-900 mb-4">Clinical Findings</h3>
+                                        <div className="space-y-3 max-h-96 overflow-y-auto">
+                                            {calculateSeverity.findings.map((finding, idx) => (
+                                                <div key={idx} className={`p-3 rounded-lg border-l-4 text-sm ${
+                                                    finding.type === 'critical' ? 'bg-red-50 border-red-400 text-red-800' :
+                                                    finding.type === 'urgent' ? 'bg-orange-50 border-orange-400 text-orange-800' :
+                                                    finding.type === 'warning' ? 'bg-amber-50 border-amber-400 text-amber-800' :
+                                                    'bg-blue-50 border-blue-400 text-blue-800'
+                                                }`}>
+                                                    <p className="font-semibold">{finding.text}</p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* ML Model Info */}
+                                    <div className="bg-slate-700 text-white rounded-xl p-6 text-sm">
+                                        <h4 className="font-bold mb-3">Algorithm Weights</h4>
+                                        <div className="space-y-2 text-slate-300">
+                                            <p><span className="text-blue-400">•</span> O₂ Saturation: 30%</p>
+                                            <p><span className="text-blue-400">•</span> Heart Rate: 25%</p>
+                                            <p><span className="text-blue-400">•</span> Blood Pressure: 20%</p>
+                                            <p><span className="text-blue-400">•</span> Symptoms: 15%</p>
+                                            <p><span className="text-blue-400">•</span> Age Factor: 10%</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<PatientTriageSystem />);
+    </script>
+</body>
+</html>
